@@ -32,6 +32,13 @@ test('preserves physical script line IDs when blank lines are skipped', () => {
   ]);
 });
 
+test('keeps correction labels out of the script sent to voice alignment', () => {
+  assert.deepEqual(scriptLines('❌ Wrong: I am agree\n✅ Correct: I agree').map(({ id, text }) => [id, text]), [
+    [1, 'I am agree'],
+    [2, 'I agree'],
+  ]);
+});
+
 test('fills a missing line in a 20-line, 60-second alignment without overlaps', () => {
   const requested = scriptLines(sampleScript);
   const response = {

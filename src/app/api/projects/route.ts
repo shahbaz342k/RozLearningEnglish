@@ -14,20 +14,34 @@ const supportedAudioTypes = new Set([
   'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/webm',
 ]);
 
+function schemaNotReady(cause: unknown) {
+  if (!cause || typeof cause !== 'object' || !('code' in cause)) return null;
+  const code = cause.code;
+  if (code !== '42P01' && code !== '42703') return null;
+  console.error('Projects database schema is missing or outdated.', { code });
+  return error('Projects database tables are not set up yet. Run `npm run db:push` against the Neon database, then retry.', 503);
+}
+
 export async function GET(request: Request) {
   const workspace = projectWorkspace(request);
   if (!workspace) return error('This workspace is unavailable.', 401);
-  const rows = await db.select({
-    ...fields,
-    hasVoiceover: sql<boolean>`${projectVoiceovers.projectId} IS NOT NULL`,
-  }).from(projects)
-    .leftJoin(projectVoiceovers, and(
-      eq(projectVoiceovers.projectId, projects.id),
-      eq(projectVoiceovers.workspace, workspace),
-    ))
-    .where(eq(projects.workspace, workspace))
-    .orderBy(desc(projects.updatedAt));
-  return Response.json(rows, { headers: { 'Cache-Control': 'private, no-store' } });
+  try {
+    const rows = await db.select({
+      ...fields,
+      hasVoiceover: sql<boolean>`${projectVoiceovers.projectId} IS NOT NULL`,
+    }).from(projects)
+      .leftJoin(projectVoiceovers, and(
+        eq(projectVoiceovers.projectId, projects.id),
+        eq(projectVoiceovers.workspace, workspace),
+      ))
+      .where(eq(projects.workspace, workspace))
+      .orderBy(desc(projects.updatedAt));
+    return Response.json(rows, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch (cause) {
+    const response = schemaNotReady(cause);
+    if (response) return response;
+    throw cause;
+  }
 }
 
 export async function POST(request: Request) {
@@ -64,47 +78,54 @@ export async function POST(request: Request) {
   }
   const { id, name, lesson } = parsed.data;
   const audioData = audio ? Buffer.from(await audio.arrayBuffer()) : undefined;
-  if (!id && await db.$count(projects, eq(projects.workspace, workspace)) >= 30) {
-    return error('This workspace holds 30 projects. Remove an older project to save another.', 409);
-  }
-
-  const result = await db.transaction(async (tx) => {
-    let saved;
-    if (id) {
-      [saved] = await tx.update(projects).set({ name, lesson, updatedAt: new Date() })
-        .where(and(eq(projects.id, id), eq(projects.workspace, workspace))).returning(fields);
-    } else {
-      [saved] = await tx.insert(projects).values({ name, lesson, workspace }).returning(fields);
+  let result;
+  try {
+    if (!id && await db.$count(projects, eq(projects.workspace, workspace)) >= 30) {
+      return error('This workspace holds 30 projects. Remove an older project to save another.', 409);
     }
-    if (!saved) return null;
 
-    if (multipart) {
-      if (audio && mimeType && audioData) {
-        await tx.insert(projectVoiceovers).values({
-          projectId: saved.id,
-          workspace,
-          mimeType,
-          data: audioData,
-          updatedAt: new Date(),
-        }).onConflictDoUpdate({
-          target: projectVoiceovers.projectId,
-          set: { workspace, mimeType, data: audioData, updatedAt: new Date() },
-        });
+    result = await db.transaction(async (tx) => {
+      let saved;
+      if (id) {
+        [saved] = await tx.update(projects).set({ name, lesson, updatedAt: new Date() })
+          .where(and(eq(projects.id, id), eq(projects.workspace, workspace))).returning(fields);
       } else {
-        await tx.delete(projectVoiceovers).where(and(
+        [saved] = await tx.insert(projects).values({ name, lesson, workspace }).returning(fields);
+      }
+      if (!saved) return null;
+
+      if (multipart) {
+        if (audio && mimeType && audioData) {
+          await tx.insert(projectVoiceovers).values({
+            projectId: saved.id,
+            workspace,
+            mimeType,
+            data: audioData,
+            updatedAt: new Date(),
+          }).onConflictDoUpdate({
+            target: projectVoiceovers.projectId,
+            set: { workspace, mimeType, data: audioData, updatedAt: new Date() },
+          });
+        } else {
+          await tx.delete(projectVoiceovers).where(and(
+            eq(projectVoiceovers.projectId, saved.id),
+            eq(projectVoiceovers.workspace, workspace),
+          ));
+        }
+      }
+
+      const [storedVoiceover] = await tx.select({ projectId: projectVoiceovers.projectId })
+        .from(projectVoiceovers).where(and(
           eq(projectVoiceovers.projectId, saved.id),
           eq(projectVoiceovers.workspace, workspace),
-        ));
-      }
-    }
-
-    const [storedVoiceover] = await tx.select({ projectId: projectVoiceovers.projectId })
-      .from(projectVoiceovers).where(and(
-        eq(projectVoiceovers.projectId, saved.id),
-        eq(projectVoiceovers.workspace, workspace),
-      )).limit(1);
-    return { ...saved, hasVoiceover: !!storedVoiceover };
-  });
+        )).limit(1);
+      return { ...saved, hasVoiceover: !!storedVoiceover };
+    });
+  } catch (cause) {
+    const response = schemaNotReady(cause);
+    if (response) return response;
+    throw cause;
+  }
   if (!result) return error('Project no longer exists. Save it as a new copy.', 404);
   return Response.json(result, { status: id ? 200 : 201 });
 }
@@ -114,8 +135,15 @@ export async function DELETE(request: Request) {
   if (!workspace) return error('This workspace is unavailable.', 401);
   const id = z.uuid().safeParse(new URL(request.url).searchParams.get('id'));
   if (!id.success) return error('Choose a project to delete.', 400);
-  const result = await db.delete(projects).where(and(eq(projects.id, id.data), eq(projects.workspace, workspace)))
-    .returning({ id: projects.id });
+  let result;
+  try {
+    result = await db.delete(projects).where(and(eq(projects.id, id.data), eq(projects.workspace, workspace)))
+      .returning({ id: projects.id });
+  } catch (cause) {
+    const response = schemaNotReady(cause);
+    if (response) return response;
+    throw cause;
+  }
   if (!result.length) return error('Project no longer exists.', 404);
   return Response.json({ deleted: id.data });
 }

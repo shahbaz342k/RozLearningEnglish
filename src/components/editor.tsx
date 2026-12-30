@@ -146,6 +146,15 @@ function TextControls({ lesson, update, notify, write, importData, voice, onVoic
   }
   function sizeChange(value: number) { update({ size: clamp(Math.round(value), 18, 96) }, { group: 'size' }); }
   function hindiSizeChange(value: number) { update({ hindiSize: clamp(Math.round(value), 18, 96) }, { group: 'hindiSize' }); }
+  function addCorrectionExample() {
+    const example = '❌ Wrong: I am agree\n✅ Correct: I agree';
+    const text = `${lesson.text.trimEnd()}${lesson.text.trim() ? '\n' : ''}${example}`;
+    update({ text }, { group: 'typing' });
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(text.length, text.length);
+    });
+  }
 
   const qualityWarnings = analyzeScriptQuality(lesson.text);
 
@@ -198,6 +207,10 @@ function TextControls({ lesson, update, notify, write, importData, voice, onVoic
           <IconButton label="Clear text" className="trash" disabled={!lesson.text} onClick={() => { if (speaking) read(); update({ text: '' }); ref.current?.focus(); }}><Trash2 size={17} /></IconButton>
         </div>
       </div>
+    </div>
+    <div className="correction-script-hint">
+      <span>Mark teaching lines as <code>❌ Wrong:</code> or <code>✅ Correct:</code>; auto-sync matches only the spoken sentence.</span>
+      <button type="button" className="link-button" onClick={addCorrectionExample}>Add example pair</button>
     </div>
     <Field label="Voiceover sync">
       <VoiceoverSync lesson={lesson} update={update} voice={voice} onVoiceChange={onVoiceChange} playhead={playhead} seek={seek} playing={playing} togglePlayback={togglePlayback} />

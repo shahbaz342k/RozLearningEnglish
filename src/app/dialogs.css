@@ -136,6 +136,12 @@ textarea.result-box { min-height: min(275px, 45vh); font-size: 15px; line-height
 .sync-timing > strong { color: #a45b0a; font-size: 10px; white-space: nowrap; }
 .sync-caption { display: grid; grid-column: 1 / -1; gap: 3px; color: var(--muted); font-size: 10px; }
 .sync-caption input { width: 100%; min-width: 0; height: 30px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; color: var(--text); background: white; font-size: 12px; }
+.batch-ratios { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: #fbfbfe; }
+.batch-ratios label { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 12px; }
+.batch-ratios input { accent-color: var(--purple); }
+.batch-ratios .form-note { flex-basis: 100%; margin: 0; }
+.batch-download-list { display: grid; width: 100%; gap: 8px; margin-top: 8px; }
+.batch-download-list .btn { justify-content: flex-start; }
 .text-tools > .field { margin-top: 16px; }
 @media (max-width: 600px) {
   .voice-track { gap: 6px; padding-inline: 6px; }

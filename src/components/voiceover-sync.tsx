@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AudioLines, LoaderCircle, Mic, RefreshCw, Square, Trash2 } from 'lucide-react';
+import { AudioLines, LoaderCircle, Mic, RefreshCw, Sparkles, Square, Trash2 } from 'lucide-react';
 import { alignmentAudioError, areTimingsValid, mergeAlignmentClipWithPrevious, normalizeAlignment, scriptLines, splitAlignmentClip } from '@/lib/alignment';
 import { MAX_ALIGNMENT_AUDIO, MAX_VIDEO, timeLabel, type Lesson } from '@/lib/studio';
 import { prepareVoice, type VoiceTrack } from '@/lib/voice';
@@ -48,6 +48,19 @@ export function VoiceoverSync({ lesson, update, voice, onVoiceChange, playhead, 
       update({ syncedLines: [], syncedAudioDuration: 0, useSyncedTimings: false });
     } catch (error) {
       report((error as Error).message || 'Could not read the voiceover.', true);
+    } finally {
+      setDecoding(false);
+    }
+  }
+
+  async function toggleVoiceEnhancement() {
+    if (!voice || decoding || syncing) return;
+    setDecoding(true);
+    report('');
+    try {
+      onVoiceChange(await prepareVoice(voice.file, { enhance: !voice.enhanced }));
+    } catch (error) {
+      report((error as Error).message || 'Could not enhance the voiceover.', true);
     } finally {
       setDecoding(false);
     }
@@ -171,6 +184,10 @@ export function VoiceoverSync({ lesson, update, voice, onVoiceChange, playhead, 
           </div>
           <button type="button" className="icon-button trash" aria-label="Remove recording" onClick={removeVoice}><Trash2 size={17} /></button>
         </div>
+        <button type="button" className="btn secondary compact" disabled={decoding || syncing} onClick={() => void toggleVoiceEnhancement()}>
+          {decoding ? <><LoaderCircle size={15} className="spin" />Processing…</> : <><Sparkles size={15} />{voice.enhanced ? 'Voice enhance: on · Restore original' : 'Enhance voice for preview and export'}</>}
+        </button>
+        <p className="form-note">Cuts low-frequency rumble and evens out voice levels. Your saved project keeps the original upload.</p>
       </> : <div className="along" style={{ gap: 8 }}>
         <button type="button" className="add-voice" style={{ flex: 1 }} disabled={decoding || recording} onClick={() => fileInput.current?.click()}>
           {decoding ? <><LoaderCircle size={17} className="spin" />Reading audio…</> : <><AudioLines size={18} />Upload audio <small>MP3/WAV/M4A/WebM</small></>}

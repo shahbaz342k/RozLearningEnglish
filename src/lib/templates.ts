@@ -77,11 +77,32 @@ export const TEMPLATES: Template[] = [
     lines: ['Thanks for joining us.', "Let's get started.", 'Could you share your screen?', 'Let me clarify one point.', 'What are our next steps?', "I'll send a summary today."],
     settings: { font: 'Inter', accent: '#8deaff', dim: 33, steps: true },
   },
-  {
-    name: 'English Idioms', scene: 'bloom',
-    lines: ['Break the ice', 'Start a conversation.', 'A piece of cake', 'Something very easy.', 'Once in a blue moon', 'Very rarely.', 'Under the weather', 'Feeling a little sick.'],
-    settings: { font: 'Nunito', size: 53, spacing: 1.75, dim: 38, accent: '#ffe0f2', steps: true },
+    {
+    name: 'English Idioms',
+    scene: 'bloom',
+    lines: [
+      'Break the ice — चुप्पी तोड़ना | Start a conversation',
+      'Ex: Let’s play a game to break the ice.',
+      'A piece of cake — बहुत आसान | Something very easy',
+      'Ex: That quiz was a piece of cake.',
+      'Once in a blue moon — कभी-कभार | Very rarely',
+      'Ex: He visits us once in a blue moon.',
+      'Under the weather — तबीयत ढीली | Feeling a little sick',
+      'Ex: I’m feeling under the weather today.',
+    ],
+    settings: {
+      font: 'Nunito',
+      size: 36,
+      hindiSize: 30,
+      spacing: 1.65,
+      dim: 38,
+      accent: '#ffe0f2',
+      layoutMode: 'list',
+      itemsPerSlide: 2,
+      color: '#fbf7f0',
+    },
   },
+,
   {
     name: 'Night Story', scene: 'moonlight',
     lines: [

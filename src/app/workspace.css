@@ -56,6 +56,9 @@
 .writing-bar button { height: 33px; width: 33px; color: #757d91; }
 .writing-bar button svg { stroke-width: 1.85; }
 .writing-bar .listening { color: var(--purple); background: var(--soft); }
+.correction-script-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.correction-script-hint code { color: var(--text); font-size: 10px; font-weight: 650; }
+.correction-script-hint .link-button { flex: 0 0 auto; font-size: 10px; white-space: nowrap; }
 .font-row, .format-row { display: grid; grid-template-columns: 1.6fr 1fr; margin-top: 21px; gap: 15px; }
 .font-select select { font-size: 14.5px; }
 .stepper { padding: 0 5px; justify-content: space-around; }

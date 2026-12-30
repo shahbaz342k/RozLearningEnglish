@@ -1,4 +1,5 @@
 import { clamp, hasDevanagari, isVertical, type Lesson } from './studio';
+import { parseCorrectionMarker, type CorrectionKind } from './corrections';
 
 export type SourceImage = CanvasImageSource & { width: number; height: number };
 export type LessonRenderer = ReturnType<typeof makeRenderer>;
@@ -89,6 +90,7 @@ interface ParsedItem {
   lang: 'en' | 'hi';
   speaker?: 'A' | 'B';
   isPairHindi: boolean;
+  correction?: CorrectionKind;
 }
 
 interface MeasuredRow {
@@ -100,6 +102,7 @@ interface MeasuredRow {
   size: number;
   speaker?: 'A' | 'B';
   isPairHindi: boolean;
+  correction?: CorrectionKind;
 }
 
 function parseLines(text: string): ParsedItem[] {
@@ -116,34 +119,40 @@ function parseLines(text: string): ParsedItem[] {
       if (spkMatch) left = spkMatch[2].trim();
       const rightSpk = right.match(/^([AB])\s*:\s*(.*)$/);
       if (rightSpk) right = rightSpk[2].trim();
-      if (left) {
+      const parsedLeft = parseCorrectionMarker(left);
+      const parsedRight = parseCorrectionMarker(right);
+      if (parsedLeft.text) {
         items.push({
-          text: speaker ? `${speaker}: ${left}` : left,
+          text: speaker ? `${speaker}: ${parsedLeft.text}` : parsedLeft.text,
           line,
-          lang: hasDevanagari(left) ? 'hi' : 'en',
+          lang: hasDevanagari(parsedLeft.text) ? 'hi' : 'en',
           speaker,
           isPairHindi: true,
+          correction: parsedLeft.kind,
         });
       }
-      if (right) {
+      if (parsedRight.text) {
         items.push({
-          text: speaker ? `${speaker}: ${right}` : right,
+          text: speaker ? `${speaker}: ${parsedRight.text}` : parsedRight.text,
           line,
-          lang: hasDevanagari(right) ? 'hi' : 'en',
+          lang: hasDevanagari(parsedRight.text) ? 'hi' : 'en',
           speaker,
           isPairHindi: false,
+          correction: parsedRight.kind,
         });
       }
       return;
     }
     const spkMatch = trimmed.match(/^([AB])\s*:\s*(.+)$/);
     const speaker = spkMatch ? (spkMatch[1] as 'A' | 'B') : undefined;
+    const parsed = parseCorrectionMarker(speaker ? spkMatch![2] : trimmed);
     items.push({
-      text: trimmed,
+      text: speaker ? `${speaker}: ${parsed.text}` : parsed.text,
       line,
-      lang: hasDevanagari(trimmed) ? 'hi' : 'en',
+      lang: hasDevanagari(parsed.text) ? 'hi' : 'en',
       speaker,
       isPairHindi: false,
+      correction: parsed.kind,
     });
   });
   return items;
@@ -171,11 +180,12 @@ function measureRows(context: CanvasRenderingContext2D, lesson: Lesson, enSize: 
         size: fitSize,
         speaker: item.speaker,
         isPairHindi: item.isPairHindi,
+        correction: item.correction,
       });
       continue;
     }
     let row = '';
-    const commit = (text: string, font: string, size: number, width: number, isLastOfItem: boolean) => {
+    const commit = (text: string, font: string, size: number, width: number, isFirstOfItem: boolean, isLastOfItem: boolean) => {
       if (!text) return;
       rows.push({
         text,
@@ -186,6 +196,7 @@ function measureRows(context: CanvasRenderingContext2D, lesson: Lesson, enSize: 
         size,
         speaker: item.speaker,
         isPairHindi: item.isPairHindi && isLastOfItem,
+        correction: isFirstOfItem ? item.correction : undefined,
       });
     };
     const words = item.text.split(/\s+/);
@@ -226,7 +237,7 @@ function measureRows(context: CanvasRenderingContext2D, lesson: Lesson, enSize: 
       context.font = baseFont;
       pending.push({ text: row, font: baseFont, size: baseSize, width: context.measureText(row).width });
     }
-    pending.forEach((p, idx) => commit(p.text, p.font, p.size, p.width, idx === pending.length - 1));
+    pending.forEach((p, idx) => commit(p.text, p.font, p.size, p.width, idx === 0, idx === pending.length - 1));
   }
   return rows;
 }
@@ -237,6 +248,7 @@ interface ListCard {
   secondary?: string;
   primaryLang: 'en' | 'hi';
   secondaryLang?: 'en' | 'hi';
+  correction?: CorrectionKind;
 }
 
 function parseListCards(text: string): ListCard[] {
@@ -248,17 +260,20 @@ function parseListCards(text: string): ListCard[] {
     if (pipe > 0 && pipe < trimmed.length - 1) {
       const left = trimmed.slice(0, pipe).trim();
       const right = trimmed.slice(pipe + 1).trim();
+      const parsedLeft = parseCorrectionMarker(left);
+      const parsedRight = parseCorrectionMarker(right);
       // In list cards, show English first (primary) and Hindi below (secondary) when Hindi | English is used.
-      const leftHi = hasDevanagari(left);
-      const rightHi = hasDevanagari(right);
+      const leftHi = hasDevanagari(parsedLeft.text);
+      const rightHi = hasDevanagari(parsedRight.text);
       if (leftHi && !rightHi) {
-        cards.push({ line, primary: right, secondary: left, primaryLang: 'en', secondaryLang: 'hi' });
+        cards.push({ line, primary: parsedRight.text, secondary: parsedLeft.text, primaryLang: 'en', secondaryLang: 'hi', correction: parsedRight.kind ?? parsedLeft.kind });
       } else {
-        cards.push({ line, primary: left, secondary: right, primaryLang: leftHi ? 'hi' : 'en', secondaryLang: rightHi ? 'hi' : 'en' });
+        cards.push({ line, primary: parsedLeft.text, secondary: parsedRight.text, primaryLang: leftHi ? 'hi' : 'en', secondaryLang: rightHi ? 'hi' : 'en', correction: parsedLeft.kind ?? parsedRight.kind });
       }
       return;
     }
-    cards.push({ line, primary: trimmed, primaryLang: hasDevanagari(trimmed) ? 'hi' : 'en' });
+    const parsed = parseCorrectionMarker(trimmed);
+    cards.push({ line, primary: parsed.text, primaryLang: hasDevanagari(parsed.text) ? 'hi' : 'en', correction: parsed.kind });
   });
   return cards;
 }
@@ -350,6 +365,45 @@ export function makeRenderer(context: CanvasRenderingContext2D, layer: HTMLCanva
     context.fill();
   }
 
+  function drawCorrectionBadge(kind: CorrectionKind, x: number, y: number, fontSize: number) {
+    const label = kind === 'wrong' ? 'WRONG' : 'CORRECT';
+    const textSize = Math.max(9, fontSize * 0.42);
+    context.save();
+    context.font = `700 ${textSize}px "Inter", sans-serif`;
+    const iconSize = textSize * 0.8;
+    const padX = textSize * 0.55;
+    const gap = textSize * 0.35;
+    const badgeHeight = textSize * 1.7;
+    const badgeWidth = padX * 2 + iconSize + gap + context.measureText(label).width;
+    context.fillStyle = kind === 'wrong' ? '#b83b48' : '#23845b';
+    context.beginPath();
+    context.roundRect(x, y, badgeWidth, badgeHeight, badgeHeight * 0.38);
+    context.fill();
+    const iconX = x + padX;
+    const iconY = y + badgeHeight / 2;
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = Math.max(1.4, textSize * 0.13);
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.beginPath();
+    if (kind === 'wrong') {
+      context.moveTo(iconX, iconY - iconSize * 0.35);
+      context.lineTo(iconX + iconSize * 0.7, iconY + iconSize * 0.35);
+      context.moveTo(iconX + iconSize * 0.7, iconY - iconSize * 0.35);
+      context.lineTo(iconX, iconY + iconSize * 0.35);
+    } else {
+      context.moveTo(iconX, iconY);
+      context.lineTo(iconX + iconSize * 0.27, iconY + iconSize * 0.3);
+      context.lineTo(iconX + iconSize * 0.78, iconY - iconSize * 0.35);
+    }
+    context.stroke();
+    context.textAlign = 'left';
+    context.textBaseline = 'middle';
+    context.fillStyle = '#ffffff';
+    context.fillText(label, iconX + iconSize + gap, iconY);
+    context.restore();
+  }
+
   function drawText(index: number, px: number, py: number, emphasis: number, alpha: number, wordProgress?: number) {
     if (alpha <= 0) return;
     const row = rows[index];
@@ -364,6 +418,10 @@ export function makeRenderer(context: CanvasRenderingContext2D, layer: HTMLCanva
     context.translate(drawX, py);
     context.scale(scale, scale);
     context.globalAlpha = Math.min(alpha, 1);
+    if (row.correction) {
+      const textStart = drawAlign === 'center' ? -row.width / 2 : drawAlign === 'left' ? 0 : -row.width;
+      drawCorrectionBadge(row.correction, textStart, -row.size * 1.02, row.size * 0.58);
+    }
     if (isBubble) {
       const padX = row.size * 0.5;
       const padY = row.size * 0.34;
@@ -511,6 +569,10 @@ export function makeRenderer(context: CanvasRenderingContext2D, layer: HTMLCanva
       context.textBaseline = 'middle';
       context.fillStyle = isActive ? lesson.accent : 'rgba(255, 255, 255, 0.65)';
       context.fillText(`${globalIdx + 1}.`, leftPad, cy);
+
+      if (card.correction) {
+        drawCorrectionBadge(card.correction, leftPad + badgeW, cardTop + cardH * 0.07, Math.min(basePrimary * 0.55, slotH * 0.13));
+      }
 
       // Primary line
       let pSize = basePrimary;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripCorrectionMarkers } from './corrections';
 import { MAX_ALIGNMENT_AUDIO } from './studio';
 
 export const alignmentResponseSchema = z.object({
@@ -54,7 +55,7 @@ export function adjustAlignmentTiming(
 
 export function scriptLines(text: string): AlignmentInputLine[] {
   return text.split(/\r?\n/).flatMap((raw, lineId) => {
-    const value = raw.trim();
+    const value = stripCorrectionMarkers(raw);
     return value ? [{ id: lineId + 1, lineId, text: value }] : [];
   });
 }

@@ -6,7 +6,6 @@ const databaseUrl =  process.env.DATABASE_URL ??
     ? "postgresql://postgres:postgres@127.0.0.1:5432/ai_text_web_app"
     : undefined);
 
-
 if (!databaseUrl) {
   throw new Error("DATABASE_URL is required");
 }
